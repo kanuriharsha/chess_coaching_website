@@ -1019,6 +1019,7 @@ const PuzzleCreator: React.FC<PuzzleCreatorProps> = ({ editPuzzleId }) => {
             </CardHeader>
             <CardContent>
               <VisualBoardEditor
+                initialPuzzleId={newPuzzle._id}
                 initialFen={newPuzzle.fen}
                 initialSolution={newPuzzle.solution}
                 initialPreloadedMove={newPuzzle.preloadedMove}

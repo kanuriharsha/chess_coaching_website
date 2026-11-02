@@ -129,7 +129,7 @@ const ColumnTreeDisplay: React.FC<ColumnTreeDisplayProps> = ({
       {columns.map((col, colIdx) => (
         <div key={colIdx} className="flex-shrink-0 min-w-[90px]">
           {/* Column header */}
-          <div className="text-[10px] font-bold mb-1 px-1 text-gray-400 uppercase tracking-wide">
+          <div className="text-[10px] font-bold mb-1 px-1 text-muted-foreground uppercase tracking-wide">
             {colIdx === 0 ? 'Main' : `Var ${colIdx}`}
           </div>
           {col.map((node) => {
@@ -143,14 +143,14 @@ const ColumnTreeDisplay: React.FC<ColumnTreeDisplayProps> = ({
                 key={node.id}
                 onClick={() => onNavigate(node.id)}
                 className={`flex items-center gap-1 py-0.5 px-1 rounded text-sm group cursor-pointer ${
-                  isCurrentEnd ? 'bg-green-100 ring-1 ring-green-400' : 'hover:bg-gray-100'
+                  isCurrentEnd ? 'bg-green-100 dark:bg-green-950 ring-1 ring-green-400 dark:ring-green-700' : 'hover:bg-gray-100 dark:hover:bg-muted'
                 }`}
               >
-                <span className="text-gray-400 text-xs font-medium w-6 flex-shrink-0">
+                <span className="text-muted-foreground text-xs font-medium w-6 flex-shrink-0">
                   {isBlackMove ? '…' : `${moveNum}.`}
                 </span>
                 <span className={`font-semibold flex-1 truncate ${
-                  isCurrentEnd ? 'text-green-700' : 'text-gray-800'
+                  isCurrentEnd ? 'text-green-700 dark:text-green-300' : 'text-foreground'
                 }`}>
                   {node.move}
                 </span>
@@ -158,7 +158,7 @@ const ColumnTreeDisplay: React.FC<ColumnTreeDisplayProps> = ({
                 {solverTurn && (
                   <button
                     onClick={(e) => { e.stopPropagation(); onBranch(node.id); }}
-                    className="opacity-0 group-hover:opacity-100 text-blue-500 hover:text-blue-700 transition-all flex-shrink-0"
+                    className="opacity-0 group-hover:opacity-100 text-blue-500 hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300 transition-all flex-shrink-0"
                     title={`Add alternative to ${node.move}`}
                   >
                     <Plus className="w-3.5 h-3.5" />
@@ -166,7 +166,7 @@ const ColumnTreeDisplay: React.FC<ColumnTreeDisplayProps> = ({
                 )}
                 <button
                   onClick={(e) => { e.stopPropagation(); onDelete(node.id); }}
-                  className="opacity-0 group-hover:opacity-100 text-red-400 hover:text-red-600 transition-all flex-shrink-0"
+                  className="opacity-0 group-hover:opacity-100 text-red-400 hover:text-red-600 dark:text-red-400 dark:hover:text-red-300 transition-all flex-shrink-0"
                   title={`Delete ${node.move}`}
                 >
                   <X className="w-3 h-3" />
@@ -193,6 +193,7 @@ interface VisualBoardEditorProps {
   initialMode?: 'setup' | 'solution';
   initialPreloadedMove?: string;
   initialMoveTree?: MoveNode[];
+  initialPuzzleId?: string;
 }
 
 type PieceType = 'K' | 'Q' | 'R' | 'B' | 'N' | 'P' | 'k' | 'q' | 'r' | 'b' | 'n' | 'p';
@@ -232,6 +233,7 @@ const VisualBoardEditor: React.FC<VisualBoardEditorProps> = ({
   initialMode,
   initialPreloadedMove,
   initialMoveTree,
+  initialPuzzleId,
 }) => {
   const { playSound } = useChessSound();
 
@@ -283,9 +285,13 @@ const VisualBoardEditor: React.FC<VisualBoardEditorProps> = ({
   const [enablePreloadedMove, setEnablePreloadedMove] = useState(false);
   const [preloadedMove, setPreloadedMove] = useState<string>('');
   const [preloadedMoveFen, setPreloadedMoveFen] = useState<string>('');
+  const initializedPuzzleKey = useRef<string | null>(null);
 
   // Load initial FEN and solution if provided (for editing existing puzzles)
   React.useEffect(() => {
+    const puzzleKey = `${initialPuzzleId || 'new'}:${initialFen || ''}`;
+    if (initializedPuzzleKey.current === puzzleKey) return;
+    initializedPuzzleKey.current = puzzleKey;
     if (!initialFen) return;
     try {
       const startGame = new Chess(initialFen);
@@ -366,7 +372,7 @@ const VisualBoardEditor: React.FC<VisualBoardEditorProps> = ({
     } catch (e) {
       // ignore invalid FEN
     }
-  }, [initialFen, initialSolution, initialMode, initialPreloadedMove, initialMoveTree]);
+  }, [initialFen, initialSolution, initialMode, initialPreloadedMove, initialMoveTree, initialPuzzleId]);
 
   // Convert board array to FEN
   const boardToFen = useCallback((): string => {
@@ -1114,8 +1120,8 @@ const VisualBoardEditor: React.FC<VisualBoardEditorProps> = ({
           mode === 'setup' 
             ? 'bg-primary/20 text-primary' 
             : mode === 'preloadedMove'
-            ? 'bg-blue-100 text-blue-700'
-            : 'bg-green-100 text-green-700'
+            ? 'bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300'
+            : 'bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-300'
         }`}>
           {mode === 'setup' ? '1. Setup Position' : mode === 'preloadedMove' ? '2. Preloaded Move' : `${enablePreloadedMove ? '3' : '2'}. Record Solution`}
         </div>
@@ -1222,10 +1228,10 @@ const VisualBoardEditor: React.FC<VisualBoardEditorProps> = ({
 
           {/* Piece palette - below board, only in setup mode */}
           {mode === 'setup' && (
-            <div className="mt-4 p-3 bg-gray-50 rounded-lg border">
+            <div className="mt-4 p-3 bg-muted/50 rounded-lg border border-border">
               
               <div className="flex items-center gap-2 mb-2">
-                <span className="text-xs font-medium text-gray-500 w-14">White:</span>
+                <span className="text-xs font-medium text-muted-foreground w-14">White:</span>
                 <div className="flex gap-1 flex-wrap">
                   {WHITE_PIECES.map(piece => (
                     <button
@@ -1235,7 +1241,7 @@ const VisualBoardEditor: React.FC<VisualBoardEditorProps> = ({
                       className={`w-9 h-9 sm:w-11 sm:h-11 rounded-lg border-2 transition-all flex items-center justify-center ${
                         selectedPiece === piece && !isEraseMode
                           ? 'border-[#81b64c] bg-[#81b64c]/30 scale-110'
-                          : 'border-gray-300 hover:border-[#81b64c]/50 bg-white'
+                          : 'border-border hover:border-[#81b64c]/50 bg-background'
                       }`}
                     >
                       <img src={PIECE_IMAGES[piece]} alt={piece} className="w-7 h-7 sm:w-9 sm:h-9 object-contain" />
@@ -1246,7 +1252,7 @@ const VisualBoardEditor: React.FC<VisualBoardEditorProps> = ({
               
               {/* Black pieces row */}
               <div className="flex items-center gap-2 mb-2">
-                <span className="text-xs font-medium text-gray-500 w-14">Black:</span>
+                <span className="text-xs font-medium text-muted-foreground w-14">Black:</span>
                 <div className="flex gap-1 flex-wrap">
                   {BLACK_PIECES.map(piece => (
                     <button
@@ -1256,7 +1262,7 @@ const VisualBoardEditor: React.FC<VisualBoardEditorProps> = ({
                       className={`w-9 h-9 sm:w-11 sm:h-11 rounded-lg border-2 transition-all flex items-center justify-center ${
                         selectedPiece === piece && !isEraseMode
                           ? 'border-[#81b64c] bg-[#81b64c]/30 scale-110'
-                          : 'border-gray-300 hover:border-[#81b64c]/50 bg-white'
+                          : 'border-border hover:border-[#81b64c]/50 bg-background'
                       }`}
                     >
                       <img src={PIECE_IMAGES[piece]} alt={piece} className="w-7 h-7 sm:w-9 sm:h-9 object-contain" />
@@ -1271,8 +1277,8 @@ const VisualBoardEditor: React.FC<VisualBoardEditorProps> = ({
                   onClick={() => { setIsEraseMode(true); setSelectedPiece(null); }}
                   className={`px-3 py-2 rounded-lg border-2 transition-all flex items-center gap-1 text-sm ${
                     isEraseMode
-                      ? 'border-red-500 bg-red-500/20 text-red-600'
-                      : 'border-gray-300 hover:border-red-400 bg-white text-gray-600'
+                      ? 'border-red-500 bg-red-500/20 text-red-600 dark:text-red-400'
+                      : 'border-border hover:border-red-400 bg-background text-foreground'
                   }`}
                 >
                   <Trash2 className="w-4 h-4" /> Eraser
@@ -1287,7 +1293,7 @@ const VisualBoardEditor: React.FC<VisualBoardEditorProps> = ({
 
               {/* FEN input for quick position loading */}
               <div className="mt-3 pt-3 border-t">
-                <div className="text-xs font-medium text-gray-500 mb-1.5">Load position from FEN</div>
+                <div className="text-xs font-medium text-muted-foreground mb-1.5">Load position from FEN</div>
                 <div className="flex gap-2">
                   <Input
                     type="text"
@@ -1314,19 +1320,19 @@ const VisualBoardEditor: React.FC<VisualBoardEditorProps> = ({
           <div className="w-full lg:w-52 space-y-2">
             {mode === 'preloadedMove' ? (
               <>
-                <div className="text-sm font-medium text-blue-700">Preloaded Move</div>
-                <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg min-h-[150px]">
+                <div className="text-sm font-medium text-blue-700 dark:text-blue-300">Preloaded Move</div>
+                <div className="p-3 bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-900 rounded-lg min-h-[150px]">
                   {!preloadedMove ? (
-                    <p className="text-sm text-blue-600">
+                    <p className="text-sm text-blue-600 dark:text-blue-300">
                       Make the opponent's move on the board. This will execute automatically for students.
                     </p>
                   ) : (
                     <div className="space-y-1">
-                      <div className="flex items-center gap-2 text-sm bg-white px-2 py-1 rounded border-2 border-blue-500">
-                        <span className="text-blue-500 font-bold">➤</span>
-                        <span className="font-semibold text-gray-800">{preloadedMove}</span>
+                      <div className="flex items-center gap-2 text-sm bg-background px-2 py-1 rounded border-2 border-blue-500">
+                        <span className="text-blue-500 dark:text-blue-400 font-bold">➤</span>
+                        <span className="font-semibold text-foreground">{preloadedMove}</span>
                       </div>
-                      <p className="text-xs text-blue-600 mt-2">
+                      <p className="text-xs text-blue-600 dark:text-blue-300 mt-2">
                         ✓ Proceeding to solution recording...
                       </p>
                     </div>
@@ -1336,11 +1342,11 @@ const VisualBoardEditor: React.FC<VisualBoardEditorProps> = ({
             ) : (
               <>
                 <div className="flex items-center justify-between">
-                  <div className="text-sm font-medium text-gray-700">Solution Tree</div>
+                  <div className="text-sm font-medium text-foreground">Solution Tree</div>
                   {branchingFromNodeId && (
                     <button
                       onClick={() => setBranchingFromNodeId(null)}
-                      className="text-xs text-amber-600 hover:text-amber-800 flex items-center gap-1"
+                      className="text-xs text-amber-600 hover:text-amber-800 dark:text-amber-400 dark:hover:text-amber-300 flex items-center gap-1"
                     >
                       <X className="w-3 h-3" /> Exit branch
                     </button>
@@ -1349,7 +1355,7 @@ const VisualBoardEditor: React.FC<VisualBoardEditorProps> = ({
 
                 {/* Branch mode banner */}
                 {branchingFromNodeId && (
-                  <div className="p-2 bg-amber-50 border border-amber-300 rounded-lg text-xs text-amber-800 flex items-center gap-2">
+                  <div className="p-2 bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-900 rounded-lg text-xs text-amber-800 dark:text-amber-200 flex items-center gap-2">
                     <GitBranch className="w-3 h-3 flex-shrink-0" />
                     <span>
                       Recording alternative to <strong>{moveTree.find(n => n.id === branchingFromNodeId)?.move}</strong>.
@@ -1368,17 +1374,17 @@ const VisualBoardEditor: React.FC<VisualBoardEditorProps> = ({
                       setSelectedSquare(null);
                       setPossibleTargets([]);
                     }}
-                    className="flex items-center gap-1 px-2 py-1 rounded cursor-pointer bg-blue-50 hover:bg-blue-100 border border-blue-200 transition-colors"
+                    className="flex items-center gap-1 px-2 py-1 rounded cursor-pointer bg-blue-50 dark:bg-blue-950/50 hover:bg-blue-100 dark:hover:bg-blue-900/50 border border-blue-200 dark:border-blue-900 transition-colors"
                     title="Click to view the position after the preloaded move"
                   >
-                    <span className="text-[10px] font-bold text-blue-400 uppercase tracking-wide w-6">Pre</span>
-                    <span className="text-sm font-semibold text-blue-700 flex-1">{preloadedMove}</span>
-                    <span className="text-[10px] text-blue-400 italic">Starting position ↵</span>
+                    <span className="text-[10px] font-bold text-blue-400 dark:text-blue-300 uppercase tracking-wide w-6">Pre</span>
+                    <span className="text-sm font-semibold text-blue-700 dark:text-blue-300 flex-1">{preloadedMove}</span>
+                    <span className="text-[10px] text-blue-400 dark:text-blue-300 italic">Starting position ↵</span>
                   </div>
                 )}
 
                 {/* Move tree display – columns layout */}
-                <div className="p-2 bg-gray-50 rounded-lg border min-h-[150px] max-h-72 overflow-auto">
+                <div className="p-2 bg-muted/50 rounded-lg border border-border min-h-[150px] max-h-72 overflow-auto">
                   {moveTree.length === 0 ? (
                     <p className="text-sm text-muted-foreground">
                       Click on a piece, then click where to move it.
@@ -1435,11 +1441,11 @@ const VisualBoardEditor: React.FC<VisualBoardEditorProps> = ({
         {mode === 'setup' ? (
           <>
             <div className="flex items-center gap-2">
-              <span className="text-sm text-gray-600">Turn:</span>
+              <span className="text-sm text-muted-foreground">Turn:</span>
               <select
                 value={turn}
                 onChange={(e) => setTurn(e.target.value as 'w' | 'b')}
-                className="px-3 py-1.5 text-sm border rounded-lg bg-white"
+                className="px-3 py-1.5 text-sm border border-input rounded-lg bg-background text-foreground"
               >
                 <option value="w">White to move</option>
                 <option value="b">Black to move</option>
@@ -1447,19 +1453,19 @@ const VisualBoardEditor: React.FC<VisualBoardEditorProps> = ({
             </div>
             
             {/* Preloaded Move Toggle */}
-            <div className="flex items-center gap-2 px-3 py-1.5 bg-blue-50 border border-blue-200 rounded-lg">
+            <div className="flex items-center gap-2 px-3 py-1.5 bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-900 rounded-lg">
               <Switch 
                 id="preloaded-move"
                 checked={enablePreloadedMove}
                 onCheckedChange={setEnablePreloadedMove}
               />
-              <Label htmlFor="preloaded-move" className="text-sm text-blue-700 cursor-pointer">
+              <Label htmlFor="preloaded-move" className="text-sm text-blue-700 dark:text-blue-300 cursor-pointer">
                 Enable Preloaded Move
               </Label>
             </div>
             
             <div className="flex items-center gap-2 flex-wrap">
-              <div className="text-sm text-gray-600">Castling:</div>
+              <div className="text-sm text-muted-foreground">Castling:</div>
               <label className="text-sm">
                 <input type="checkbox" checked={castleWhiteK} onChange={(e) => setCastleWhiteK(e.target.checked)} className="mr-1" />K
               </label>
@@ -1472,8 +1478,8 @@ const VisualBoardEditor: React.FC<VisualBoardEditorProps> = ({
               <label className="text-sm">
                 <input type="checkbox" checked={castleBlackQ} onChange={(e) => setCastleBlackQ(e.target.checked)} className="mr-1" />q
               </label>
-              <div className="ml-2 text-sm text-gray-600">En-passant:</div>
-              <select value={enPassantTarget} onChange={(e) => setEnPassantTarget(e.target.value)} className="px-2 py-1 text-sm border rounded-lg bg-white">
+              <div className="ml-2 text-sm text-muted-foreground">En-passant:</div>
+              <select value={enPassantTarget} onChange={(e) => setEnPassantTarget(e.target.value)} className="px-2 py-1 text-sm border border-input rounded-lg bg-background text-foreground">
                 <option value="-">-</option>
                 {['3','6'].flatMap(rank => FILES.map(f => `${f}${rank}`)).map(sq => (
                   <option key={sq} value={sq}>{sq}</option>
@@ -1487,7 +1493,7 @@ const VisualBoardEditor: React.FC<VisualBoardEditorProps> = ({
           </>
         ) : mode === 'preloadedMove' ? (
           <>
-            <div className="text-sm text-blue-700 font-medium">
+            <div className="text-sm text-blue-700 dark:text-blue-300 font-medium">
               Make the opponent's move that will execute automatically
             </div>
             {preloadedMove && (
@@ -1501,7 +1507,7 @@ const VisualBoardEditor: React.FC<VisualBoardEditorProps> = ({
           </>
         ) : (
           <>
-            <div className="text-sm text-gray-600">
+            <div className="text-sm text-muted-foreground">
               Make the correct move(s) on the board
             </div>
             <Button onClick={savePuzzle} className="self-end sm:ml-auto" disabled={moveTree.length === 0}>
