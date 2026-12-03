@@ -72,13 +72,28 @@ const getStockfishMove = (fen: string): Promise<string> => new Promise((resolve,
     return;
   }
 
-  const timeout = window.setTimeout(() => finish(new Error('Stockfish did not respond in time.')), 30000);
+  let timeout: number | null = null;
+  let finished = false;
   const finish = (error?: Error, move?: string) => {
-    window.clearTimeout(timeout);
+    if (finished) return;
+    finished = true;
+    if (timeout !== null) window.clearTimeout(timeout);
     worker.terminate();
     if (error) reject(error);
     else if (move) resolve(move);
     else reject(new Error('Stockfish returned no legal move.'));
+  };
+
+  const finishWithLegalFallback = (reason: string) => {
+    const fallbackMove = new Chess(fen).moves({ verbose: true })[0];
+    if (!fallbackMove) {
+      finish(new Error(`${reason} No legal fallback move is available.`));
+      return;
+    }
+
+    const fallbackUci = `${fallbackMove.from}${fallbackMove.to}${fallbackMove.promotion || ''}`;
+    console.warn(`${reason} Using legal fallback move ${fallbackUci}.`);
+    finish(undefined, fallbackUci);
   };
 
   worker.onerror = () => finish(new Error('Stockfish could not analyze this position.'));
@@ -88,10 +103,15 @@ const getStockfishMove = (fen: string): Promise<string> => new Promise((resolve,
       worker.postMessage('isready');
     } else if (line === 'readyok') {
       worker.postMessage(`position fen ${fen}`);
+      timeout = window.setTimeout(() => finishWithLegalFallback('Stockfish search timed out.'), 60000);
       worker.postMessage('go depth 12');
     } else if (line.startsWith('bestmove ')) {
       const move = line.match(/^bestmove\s+([a-h][1-8][a-h][1-8][qrbn]?)/)?.[1];
-      finish(undefined, move);
+      const legalMove = move && new Chess(fen).moves({ verbose: true }).find(
+        candidate => `${candidate.from}${candidate.to}${candidate.promotion || ''}` === move
+      );
+      if (legalMove && move) finish(undefined, move);
+      else finishWithLegalFallback('Stockfish returned an invalid or illegal move.');
     }
   };
   worker.postMessage('uci');
