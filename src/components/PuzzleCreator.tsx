@@ -83,6 +83,8 @@ const PuzzleCreator: React.FC<PuzzleCreatorProps> = ({ editPuzzleId }) => {
   const { token, user } = useAuth();
   const [puzzles, setPuzzles] = useState<PuzzleData[]>([]);
   const [showPuzzleList, setShowPuzzleList] = useState(false);
+  const [showDuplicatePuzzles, setShowDuplicatePuzzles] = useState(false);
+  const [duplicateSortBy, setDuplicateSortBy] = useState<'category' | 'answer' | 'name'>('category');
   const [isLoading, setIsLoading] = useState(false);
   const [isRearrangeMode, setIsRearrangeMode] = useState(false);
   const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
@@ -471,6 +473,10 @@ const PuzzleCreator: React.FC<PuzzleCreatorProps> = ({ editPuzzleId }) => {
       if (response.ok) {
         toast.success('Puzzle deleted');
         loadPuzzles();
+      } else {
+        const errorMessage = await response.text();
+        console.error('Delete puzzle failed:', errorMessage);
+        toast.error('Failed to delete puzzle');
       }
     } catch (error) {
       toast.error('Failed to delete puzzle');
@@ -559,6 +565,63 @@ const PuzzleCreator: React.FC<PuzzleCreatorProps> = ({ editPuzzleId }) => {
     });
   }, [puzzles, searchQuery, categoryFilter]);
 
+  const duplicatePuzzleGroups = React.useMemo(() => {
+    const puzzlesByAnswer = new Map<string, { category: string; answer: string; puzzles: PuzzleData[] }>();
+    puzzles.forEach(puzzle => {
+        const answer = puzzle.solution.map(move => move.trim()).filter(Boolean).join(' ');
+        if (!answer) return;
+
+        const groupKey = `${puzzle.category}\u0000${answer}`;
+        const group = puzzlesByAnswer.get(groupKey) || {
+          category: puzzle.category,
+          answer,
+          puzzles: [],
+        };
+        group.puzzles.push(puzzle);
+        puzzlesByAnswer.set(groupKey, group);
+      });
+
+    const groups = Array.from(puzzlesByAnswer.values())
+      .filter(group => group.puzzles.length > 1)
+      .map(group => ({
+        ...group,
+        puzzles: [...group.puzzles].sort((a, b) =>
+          a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' })
+        ),
+      }))
+      .filter(group =>
+        !searchQuery.trim() ||
+        group.answer.toLowerCase().includes(searchQuery.trim().toLowerCase()) ||
+        group.puzzles.some(puzzle => puzzle.name.toLowerCase().includes(searchQuery.trim().toLowerCase()))
+      );
+
+    const categoryName = (categoryId: string) =>
+      allCategories.find(category => category.id === categoryId)?.name || categoryId;
+    return groups.sort((a, b) => {
+      if (duplicateSortBy === 'category') {
+        return categoryName(a.category).localeCompare(categoryName(b.category), undefined, { sensitivity: 'base' }) ||
+          a.answer.localeCompare(b.answer, undefined, { sensitivity: 'base' });
+      }
+      if (duplicateSortBy === 'answer') {
+        return a.answer.localeCompare(b.answer, undefined, { sensitivity: 'base' }) ||
+          categoryName(a.category).localeCompare(categoryName(b.category), undefined, { sensitivity: 'base' });
+      }
+      return a.puzzles[0].name.localeCompare(b.puzzles[0].name, undefined, { numeric: true, sensitivity: 'base' });
+    });
+  }, [puzzles, duplicateSortBy, allCategories, searchQuery]);
+
+  const visibleDuplicatePuzzleGroups = React.useMemo(
+    () => duplicatePuzzleGroups.filter(group => categoryFilter === 'all' || group.category === categoryFilter),
+    [duplicatePuzzleGroups, categoryFilter]
+  );
+  const duplicateCategories = allCategories.filter(category =>
+    duplicatePuzzleGroups.some(group => group.category === category.id)
+  );
+
+  const displayedPuzzles = showDuplicatePuzzles
+    ? visibleDuplicatePuzzleGroups.flatMap(group => group.puzzles)
+    : filteredPuzzles;
+
   // Initialize temp reordered puzzles when entering rearrange mode or category changes
   React.useEffect(() => {
     if (isRearrangeMode) {
@@ -625,6 +688,68 @@ const PuzzleCreator: React.FC<PuzzleCreatorProps> = ({ editPuzzleId }) => {
       return () => window.removeEventListener('keydown', handleKeyDown);
     }
   }, [isRearrangeMode, handleKeyDown]);
+
+  const renderPuzzleCard = (puzzle: PuzzleData) => (
+    <Card key={puzzle._id}>
+      <CardContent className="p-4">
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <span className="text-2xl">{puzzle.icon}</span>
+            <div>
+              <h3 className="font-semibold text-foreground">{puzzle.name}</h3>
+              <div className="flex gap-2 mt-1 flex-wrap">
+                <span className="px-2 py-0.5 bg-primary/10 text-primary text-xs rounded">
+                  {allCategories.find(category => category.id === puzzle.category)?.name || puzzle.category}
+                </span>
+                <span className="px-2 py-0.5 bg-secondary text-secondary-foreground text-xs rounded">
+                  {puzzle.difficulty}
+                </span>
+                <span className={`px-2 py-0.5 text-xs rounded ${puzzle.isEnabled ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
+                  {puzzle.isEnabled ? 'Enabled' : 'Disabled'}
+                </span>
+              </div>
+              <p className="text-sm text-muted-foreground mt-2">
+                Solution: {puzzle.solution.join(' → ')}
+              </p>
+              {puzzle.preloadedMove && (
+                <p className="text-sm text-muted-foreground">
+                  <span className="font-medium text-blue-600">Preloaded Move:</span> {puzzle.preloadedMove}
+                </p>
+              )}
+              {puzzle.hint && (
+                <p className="text-sm text-muted-foreground">Hint: {puzzle.hint}</p>
+              )}
+              {puzzle.isOwned === false && (
+                <p className="mt-2 text-xs font-medium text-primary">Granted by superadmin · read-only</p>
+              )}
+            </div>
+          </div>
+          {puzzle.isOwned !== false && (
+            <div className="flex items-center gap-2">
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => handleEditPuzzle(puzzle)}
+                className="text-foreground hover:text-foreground"
+                title="Edit puzzle"
+              >
+                <Edit3 className="w-4 h-4" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={() => puzzle._id && handleDeletePuzzle(puzzle._id)}
+                className="text-destructive hover:text-destructive"
+                title="Delete puzzle"
+              >
+                <Trash2 className="w-4 h-4" />
+              </Button>
+            </div>
+          )}
+        </div>
+      </CardContent>
+    </Card>
+  );
 
   return (
     <div className="space-y-6">
@@ -718,6 +843,15 @@ const PuzzleCreator: React.FC<PuzzleCreatorProps> = ({ editPuzzleId }) => {
               </DialogFooter>
             </DialogContent>
           </Dialog>
+          {showPuzzleList && !isRearrangeMode && (
+            <Button
+              variant={showDuplicatePuzzles ? 'secondary' : 'outline'}
+              onClick={() => setShowDuplicatePuzzles(value => !value)}
+            >
+              <Copy className="w-4 h-4 mr-2" />
+              {showDuplicatePuzzles ? 'Show All Puzzles' : `Duplicate Puzzles (${visibleDuplicatePuzzleGroups.length})`}
+            </Button>
+          )}
           {showPuzzleList && !isRearrangeMode && puzzles.every(puzzle => puzzle.isOwned !== false) && (
             <Button
               variant="secondary"
@@ -735,7 +869,10 @@ const PuzzleCreator: React.FC<PuzzleCreatorProps> = ({ editPuzzleId }) => {
           {!isRearrangeMode && (
             <Button
               variant="outline"
-              onClick={() => setShowPuzzleList(!showPuzzleList)}
+              onClick={() => {
+                setShowPuzzleList(!showPuzzleList);
+                setShowDuplicatePuzzles(false);
+              }}
             >
               {showPuzzleList ? <EyeOff className="w-4 h-4 mr-2" /> : <Eye className="w-4 h-4 mr-2" />}
               {showPuzzleList ? 'Create New' : `View Puzzles (${puzzles.length})`}
@@ -795,12 +932,20 @@ const PuzzleCreator: React.FC<PuzzleCreatorProps> = ({ editPuzzleId }) => {
                         <Button
                           variant={categoryFilter === 'all' ? 'default' : 'outline'}
                           size="sm"
-                          onClick={() => setCategoryFilter('all')}
+                          onClick={() => {
+                            setCategoryFilter('all');
+                          }}
                         >
-                          All ({puzzles.length})
+                          All ({showDuplicatePuzzles
+                            ? duplicatePuzzleGroups.reduce((count, group) => count + group.puzzles.length, 0)
+                            : puzzles.length})
                         </Button>
-                        {availablePuzzleCategories.map(cat => {
-                          const count = puzzles.filter(p => p.category === cat.id).length;
+                        {(showDuplicatePuzzles ? duplicateCategories : availablePuzzleCategories).map(cat => {
+                          const count = showDuplicatePuzzles
+                            ? duplicatePuzzleGroups
+                              .filter(group => group.category === cat.id)
+                              .reduce((total, group) => total + group.puzzles.length, 0)
+                            : puzzles.filter(p => p.category === cat.id).length;
                           return (
                             <Button
                               key={cat.id}
@@ -900,7 +1045,9 @@ const PuzzleCreator: React.FC<PuzzleCreatorProps> = ({ editPuzzleId }) => {
                     <Button
                       variant={categoryFilter === 'all' ? 'default' : 'outline'}
                       size="sm"
-                      onClick={() => setCategoryFilter('all')}
+                      onClick={() => {
+                        setCategoryFilter('all');
+                      }}
                     >
                       All ({puzzles.length})
                     </Button>
@@ -911,7 +1058,9 @@ const PuzzleCreator: React.FC<PuzzleCreatorProps> = ({ editPuzzleId }) => {
                           key={cat.id}
                           variant={categoryFilter === cat.id ? 'default' : 'outline'}
                           size="sm"
-                          onClick={() => setCategoryFilter(cat.id)}
+                          onClick={() => {
+                            setCategoryFilter(cat.id);
+                          }}
                         >
                           {cat.name} ({count})
                         </Button>
@@ -919,9 +1068,44 @@ const PuzzleCreator: React.FC<PuzzleCreatorProps> = ({ editPuzzleId }) => {
                     })}
                   </div>
                 </div>
-                
+                {showDuplicatePuzzles && (
+                  <div className="flex items-center gap-3">
+                    <Label htmlFor="duplicate-sort" className="shrink-0">Sort duplicate groups</Label>
+                    <Select
+                      value={duplicateSortBy}
+                      onValueChange={(value: 'category' | 'answer' | 'name') => setDuplicateSortBy(value)}
+                    >
+                      <SelectTrigger id="duplicate-sort" className="w-48">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="category">Category</SelectItem>
+                        <SelectItem value="answer">Matching answer</SelectItem>
+                        <SelectItem value="name">Puzzle name</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+                {showDuplicatePuzzles && duplicateSortBy === 'category' && (
+                  <div className="flex items-center gap-3">
+                    <Label htmlFor="duplicate-category" className="shrink-0">Category with duplicates</Label>
+                    <Select value={categoryFilter} onValueChange={setCategoryFilter}>
+                      <SelectTrigger id="duplicate-category" className="w-56">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">All categories</SelectItem>
+                        {duplicateCategories.map(category => (
+                          <SelectItem key={category.id} value={category.id}>
+                            {category.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
                 {/* Results count */}
-                {(searchQuery || categoryFilter !== 'all') && (
+                {(searchQuery || categoryFilter !== 'all') && !showDuplicatePuzzles && (
                   <div className="text-sm text-muted-foreground">
                     Showing {filteredPuzzles.length} of {puzzles.length} puzzles
                   </div>
@@ -931,77 +1115,35 @@ const PuzzleCreator: React.FC<PuzzleCreatorProps> = ({ editPuzzleId }) => {
           </Card>
           
           {/* Puzzle List */}
-          {filteredPuzzles.length === 0 ? (
+          {displayedPuzzles.length === 0 ? (
             <Card>
               <CardContent className="py-8 text-center text-muted-foreground">
-                {puzzles.length === 0 
+                {showDuplicatePuzzles
+                  ? 'No puzzles with matching answers were found in this category.'
+                  : puzzles.length === 0
                   ? 'No puzzles created yet. Create your first puzzle!'
                   : 'No puzzles match your search criteria.'}
               </CardContent>
             </Card>
           ) : (
-            filteredPuzzles.map(puzzle => (
-              <Card key={puzzle._id}>
-                <CardContent className="p-4">
-                  <div className="flex items-start justify-between gap-4">
-                    <div className="flex items-center gap-3">
-                      <span className="text-2xl">{puzzle.icon}</span>
-                      <div>
-                        <h3 className="font-semibold text-foreground">{puzzle.name}</h3>
-                        <div className="flex gap-2 mt-1 flex-wrap">
-                          <span className="px-2 py-0.5 bg-primary/10 text-primary text-xs rounded">
-                            {PUZZLE_CATEGORIES.find(c => c.id === puzzle.category)?.name || 
-                             customCategories.find(c => c.id === puzzle.category)?.name || 
-                             puzzle.category}
-                          </span>
-                          <span className="px-2 py-0.5 bg-secondary text-secondary-foreground text-xs rounded">
-                            {puzzle.difficulty}
-                          </span>
-                          <span className={`px-2 py-0.5 text-xs rounded ${puzzle.isEnabled ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
-                            {puzzle.isEnabled ? 'Enabled' : 'Disabled'}
-                          </span>
-                        </div>
-                        <p className="text-sm text-muted-foreground mt-2">
-                          Solution: {puzzle.solution.join(' → ')}
-                        </p>
-                        {puzzle.preloadedMove && (
-                          <p className="text-sm text-muted-foreground">
-                            <span className="font-medium text-blue-600">Preloaded Move:</span> {puzzle.preloadedMove}
-                          </p>
-                        )}
-                        {puzzle.hint && (
-                          <p className="text-sm text-muted-foreground">Hint: {puzzle.hint}</p>
-                        )}
-                        {puzzle.isOwned === false && (
-                          <p className="mt-2 text-xs font-medium text-primary">Granted by superadmin · read-only</p>
-                        )}
+            showDuplicatePuzzles
+              ? visibleDuplicatePuzzleGroups.map(group => (
+                  <section key={`${group.category}-${group.answer}`} className="space-y-3">
+                    <div className="rounded-lg border border-border bg-muted/30 p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h3 className="font-semibold">Matching answer</h3>
+                        <span className="px-2 py-0.5 bg-primary/10 text-primary text-xs rounded">
+                          {allCategories.find(category => category.id === group.category)?.name || group.category}
+                        </span>
                       </div>
+                      <p className="text-sm text-muted-foreground mt-2">
+                        {group.answer} <span className="ml-2">({group.puzzles.length} puzzles)</span>
+                      </p>
                     </div>
-                    <div className="flex items-center gap-2">
-                      {puzzle.isOwned !== false && <div className="flex items-center gap-2">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => handleEditPuzzle(puzzle)}
-                        className="text-foreground hover:text-foreground"
-                        title="Edit puzzle"
-                      >
-                        <Edit3 className="w-4 h-4" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => handleDeletePuzzle(puzzle._id!)}
-                        className="text-destructive hover:text-destructive"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </Button>
-                    </div>}
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            ))
+                    {group.puzzles.map(renderPuzzleCard)}
+                  </section>
+                ))
+              : filteredPuzzles.map(renderPuzzleCard)
           )}
             </>
           )}
